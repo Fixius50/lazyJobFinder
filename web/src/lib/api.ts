@@ -289,6 +289,10 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ status }),
     }),
+  evaluateJob: (jobId: number) =>
+    request<{ success: boolean; job_id: number; status: string; message: string }>(`/jobs/${jobId}/evaluate`, {
+      method: "POST",
+    }),
   deleteJob: (jobId: number) =>
     request<{ success: boolean; job_id: number; message: string }>(`/jobs/${jobId}`, {
       method: "DELETE",

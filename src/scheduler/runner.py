@@ -138,6 +138,57 @@ class JobPipelineRunner:
             return True
         return False
 
+    async def evaluate_single_job(self, job_id: int) -> Optional[Dict[str, Any]]:
+        """Evalúa bajo demanda una única oferta solicitada desde el botón de su tarjeta."""
+        job = self.db.get_job_detail(job_id)
+        if not job:
+            return None
+
+        # Si el usuario la había descartado previamente y vuelve a solicitar análisis, limpiamos el set
+        self._discarded_job_ids.discard(job_id)
+
+        if job_id in self._active_eval_jobs:
+            logger.info("La oferta ID %d ya se está evaluando en este momento.", job_id)
+            return None
+
+        cancel_event = threading.Event()
+        self._active_eval_jobs[job_id] = cancel_event
+        self._eval_running = True
+
+        try:
+            self.db.update_job_status(job_id, "evaluating")
+            eval_res = await asyncio.to_thread(
+                self.scoring_engine.evaluate,
+                job,
+                cancel_check=lambda: cancel_event.is_set() or job_id in self._discarded_job_ids,
+            )
+
+            if cancel_event.is_set() or job_id in self._discarded_job_ids or self.db.get_job_status(job_id) in ("discarded", "rejected"):
+                logger.info("Análisis bajo demanda de oferta ID %d cancelado por descarte.", job_id)
+                return None
+
+            if not eval_res or eval_res.get("score") is None:
+                if self.db.get_job_status(job_id) not in ("discarded", "rejected"):
+                    self.db.update_job_status(job_id, "discovered")
+                return None
+
+            min_score = int(self.settings.get("evaluacion", {}).get("umbral_minimo_puntuacion", 50))
+            score = eval_res.get("score", 0)
+            if score >= min_score and eval_res.get("should_apply"):
+                self.db.update_job_status(job_id, "evaluated")
+            else:
+                self.db.update_job_status(job_id, "discarded")
+            return eval_res
+        except Exception as e:
+            logger.error("Error en evaluación bajo demanda de oferta ID %d: %s", job_id, e)
+            if self.db.get_job_status(job_id) not in ("discarded", "rejected"):
+                self.db.update_job_status(job_id, "discovered")
+            return None
+        finally:
+            self._active_eval_jobs.pop(job_id, None)
+            if not self._active_eval_jobs:
+                self._eval_running = False
+
     def _load_yaml(self, path: str) -> Dict[str, Any]:
         try:
             with open(path, "r", encoding="utf-8") as f:
@@ -443,37 +494,30 @@ class JobPipelineRunner:
                         if eval_queue.empty():
                             self._eval_running = False
 
-                # Ejecutar descubrimiento, evaluación y generación documental concurrentemente
+                # Ejecutar exclusivamente el descubrimiento en portales.
+                # Las ofertas encontradas quedan en estado 'discovered' para analizarse
+                # únicamente bajo demanda cuando el usuario pulse el botón en cada tarjeta.
                 self._discovery_task = asyncio.create_task(_run_discovery_task())
                 discovery_task = self._discovery_task
-                eval_tasks = [asyncio.create_task(_eval_worker()) for _ in range(concurrency)]
-                docs_task = asyncio.create_task(_docs_worker())
-                self._active_tasks = [discovery_task, *eval_tasks, docs_task]
+                self._active_tasks = [discovery_task]
 
                 try:
-                    gather_results = await asyncio.gather(discovery_task, *eval_tasks, return_exceptions=True)
-                    discovery_res = gather_results[0]
+                    discovery_res = await discovery_task
                     if isinstance(discovery_res, tuple) and len(discovery_res) == 2:
                         new_jobs, metrics = discovery_res
                         total_found = metrics.get("total_encontradas", 0)
                         new_count = metrics.get("nuevas_guardadas", 0)
                     else:
                         new_jobs, total_found, new_count = [], 0, 0
+                except asyncio.CancelledError:
+                    new_jobs, total_found, new_count = [], 0, 0
                 finally:
                     self._active_tasks = []
 
-                # Indicar a la tarea de documentos que ya no entrarán más ofertas nuevas y esperar a que vacíe la cola
-                await docs_queue.put(None)
-                try:
-                    await asyncio.wait_for(docs_task, timeout=2.0)
-                except (asyncio.TimeoutError, asyncio.CancelledError):
-                    if not docs_task.done():
-                        docs_task.cancel()
-
-                # Si no hubo ofertas evaluadas ni pendientes ni nuevas, finalizar run
-                if not seen_job_ids and not new_jobs and not relevant_matches:
-                    logger.info("No hay vacantes nuevas ni pendientes de evaluación en este ciclo.")
-                    self.db.log_event("INFO", "pipeline", "No hay vacantes nuevas ni pendientes de evaluación en este ciclo.")
+                # Si no hubo ofertas nuevas, finalizar run
+                if not new_jobs:
+                    logger.info("No se encontraron vacantes nuevas en este escaneo.")
+                    self.db.log_event("INFO", "pipeline", "No se encontraron vacantes nuevas en este escaneo.")
                     self.db.finish_pipeline_run(
                         run_id=run_id,
                         status="completed",

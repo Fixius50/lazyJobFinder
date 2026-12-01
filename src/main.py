@@ -71,13 +71,10 @@ async def main() -> None:
     # 1. Instanciar el orquestador principal
     runner = JobPipelineRunner()
 
-    # 2. Programar la ejecución diaria recurrente
-    runner.setup_schedule()
-    runner.scheduler.start()
-    logger.info("Planificador APScheduler iniciado correctamente.")
-
-    # 3. Comprobar si hubo una ejecución perdida hoy al reiniciar el contenedor
-    runner.check_missed_run_on_startup()
+    # Nota: Búsqueda y análisis automáticos desactivados al arrancar.
+    # El usuario inicia la búsqueda manualmente desde la interfaz con el límite configurado,
+    # y analiza cada oferta bajo demanda desde su tarjeta.
+    logger.info("Modo manual activo: la búsqueda y evaluación solo se ejecutan a petición del usuario.")
 
     # 4. Iniciar API FastAPI local para el panel de administración
     api_server = None

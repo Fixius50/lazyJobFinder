@@ -34,9 +34,10 @@ interface JobCardProps {
   onUpdateStatus?: (id: number, newStatus: string) => void;
   onUpdateJob?: (updatedJob: JobListItem) => void;
   onDeleteJob?: (id: number) => void;
+  onEvaluateJob?: (id: number) => void;
 }
 
-export function JobCard({ job, onOpenDetail, onUpdateStatus, onUpdateJob, onDeleteJob }: JobCardProps) {
+export function JobCard({ job, onOpenDetail, onUpdateStatus, onUpdateJob, onDeleteJob, onEvaluateJob }: JobCardProps) {
   const sourceMeta = PORTAL_SOURCES[job.source as keyof typeof PORTAL_SOURCES];
   const isEvaluating = job.status === "evaluating";
   const isDiscarded = job.status === "discarded";
@@ -193,6 +194,32 @@ export function JobCard({ job, onOpenDetail, onUpdateStatus, onUpdateJob, onDele
           </div>
 
           <div className="flex items-center gap-1.5 ml-auto">
+            {/* Botón de Analizar con IA (solo si está en estado 'discovered' y sin evaluar) */}
+            {job.status === "discovered" && !isEvaluated && !isEvaluating && onEvaluateJob && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isDiscarding}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEvaluateJob(job.id);
+                }}
+                title="Analizar compatibilidad de esta oferta con IA"
+                className="h-7 px-2 text-3xs font-semibold flex items-center gap-1 bg-primary/10 text-primary border-primary/30 hover:bg-primary/20 hover:border-primary/50 shadow-xs shrink-0"
+              >
+                <Sparkles className="h-3 w-3" />
+                <span>Analizar</span>
+              </Button>
+            )}
+
+            {/* Indicador mientras se está analizando */}
+            {isEvaluating && (
+              <span className="h-7 px-2 text-3xs font-medium flex items-center gap-1 text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md shrink-0">
+                <RefreshCw className="h-3 w-3 animate-spin" />
+                <span>Analizando...</span>
+              </span>
+            )}
+
             {/* Botón de Generar CV y Carta bajo demanda (solo icono) */}
             {(isEvaluated || isGenerating) && (
               <Button

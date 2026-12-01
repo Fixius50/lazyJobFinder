@@ -381,3 +381,35 @@ async def evaluate_pending_jobs_endpoint() -> Dict[str, Any]:
     }
 
 
+@router.post("/{job_id}/evaluate")
+async def evaluate_single_job_endpoint(job_id: int) -> Dict[str, Any]:
+    """Lanza la evaluación bajo demanda con IA para una única oferta específica."""
+    import asyncio
+    from ..deps import get_runner, get_db
+    from ...tailoring.cv_reader import get_active_cv_status
+
+    db = get_db()
+    runner = get_runner()
+
+    detail = db.get_job_detail(job_id)
+    if not detail:
+        raise HTTPException(status_code=404, detail=f"Oferta con ID {job_id} no encontrada.")
+
+    cv_status = get_active_cv_status()
+    if not cv_status.get("has_cv"):
+        raise HTTPException(status_code=400, detail="No hay currículum activo configurado para analizar la oferta.")
+
+    health = runner.ollama.check_health()
+    if not health.get("online"):
+        raise HTTPException(status_code=503, detail="El motor Ollama no está disponible en este momento.")
+
+    db.update_job_status(job_id, "evaluating")
+    asyncio.create_task(runner.evaluate_single_job(job_id))
+    return {
+        "success": True,
+        "job_id": job_id,
+        "status": "evaluating",
+        "message": "Análisis de oferta iniciado con IA.",
+    }
+
+

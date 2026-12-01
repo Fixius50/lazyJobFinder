@@ -25,6 +25,10 @@ export const PORTAL_SOURCES: Record<string, { label: string; type: string }> = {
   google: { label: "Google Jobs", type: "scraper" },
   jobspy: { label: "JobSpy Multi-portal", type: "scraper" },
   jooble: { label: "Jooble Agregador", type: "api" },
+  randstad: { label: "Randstad", type: "scraper" },
+  manfred: { label: "Manfred (Tech)", type: "api" },
+  eures: { label: "EURES / Europass", type: "api" },
+  jobtoday: { label: "Job Today", type: "scraper" },
 };
 
 export const SERVICES = ["ollama", "lazyjobfinder"] as const;

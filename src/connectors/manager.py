@@ -4,9 +4,13 @@ import logging
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from ..database import Database
 from .base import JobOffer
+from .eures_connector import EuresConnector
 from .infojobs_connector import InfoJobsConnector
 from .jobspy_connector import JobSpyConnector
+from .jobtoday_connector import JobTodayConnector
 from .jooble_connector import JoobleConnector
+from .manfred_connector import ManfredConnector
+from .randstad_connector import RandstadConnector
 from .tecnoempleo_connector import TecnoempleoConnector
 
 logger = logging.getLogger("lazyJobFinder.connectors.manager")
@@ -85,6 +89,26 @@ class ConnectorManager:
             self.connectors.append(conn)
             status_desc = "ready" if jooble_key else "not_configured"
             self.source_health["jooble"] = {"status": status_desc, "offers": 0, "error": None}
+
+        # 5. Randstad España (Sitemap + JSON-LD JobPosting)
+        if sources_cfg.get("randstad", {}).get("habilitado", True):
+            self.connectors.append(RandstadConnector(enabled=True))
+            self.source_health["randstad"] = {"status": "ready", "offers": 0, "error": None}
+
+        # 6. Manfred (Ofertas Tech via API pública oficial)
+        if sources_cfg.get("manfred", {}).get("habilitado", True):
+            self.connectors.append(ManfredConnector(enabled=True))
+            self.source_health["manfred"] = {"status": "ready", "offers": 0, "error": None}
+
+        # 7. EURES / Europass (Portal Europeo de Movilidad Laboral)
+        if sources_cfg.get("eures", {}).get("habilitado", True):
+            self.connectors.append(EuresConnector(enabled=True))
+            self.source_health["eures"] = {"status": "ready", "offers": 0, "error": None}
+
+        # 8. Job Today España
+        if sources_cfg.get("jobtoday", {}).get("habilitado", True):
+            self.connectors.append(JobTodayConnector(enabled=True))
+            self.source_health["jobtoday"] = {"status": "ready", "offers": 0, "error": None}
 
         logger.info(
             "ConnectorManager inicializado con %d conectores activos (Tecnoempleo=%s, InfoJobs=%s, Jooble=%s).",

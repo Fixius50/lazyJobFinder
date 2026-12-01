@@ -86,14 +86,6 @@ async def trigger_manual_search(background_tasks: BackgroundTasks) -> Dict[str, 
             detail="Ya hay una búsqueda en ejecución activa. Espera a que finalice.",
         )
 
-    # Validar pre-flight mínimo antes de lanzar la tarea
-    pre = preflight_check()
-    if not pre["ollama"]["healthy"]:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Ollama no está disponible: {pre['ollama']['error']}. Comprueba el servicio en la Terminal del sistema.",
-        )
-
     # Iniciar pipeline de forma no bloqueante utilizando asyncio.create_task
     # Notar que run_pipeline utiliza internamente async with self._async_lock
     asyncio.create_task(runner.run_pipeline(is_manual=True, trigger_label="web_manual"))

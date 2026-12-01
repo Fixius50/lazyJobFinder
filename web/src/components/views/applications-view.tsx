@@ -322,9 +322,11 @@ export function ApplicationsView() {
 
   const [hasActiveCv, setHasActiveCv] = useState<boolean>(false);
   const [searching, setSearching] = useState<boolean>(false);
+  const [evaluatingAny, setEvaluatingAny] = useState<boolean>(false);
   const [toggleLoading, setToggleLoading] = useState<boolean>(false);
   const userPausedRef = useRef<boolean>(false);
   const recentlyDiscardedRef = useRef<Map<number, number>>(new Map());
+  const recentlyEvaluatingRef = useRef<Map<number, number>>(new Map());
 
   const loadFacets = async () => {
     try {
@@ -340,15 +342,17 @@ export function ApplicationsView() {
       const status = await api.getSearchStatus();
       if (status) {
         const running = Boolean(status.is_searching !== undefined ? status.is_searching : status.is_running);
+        const evaluating = Boolean(status.is_evaluating);
+        setEvaluatingAny(evaluating);
         if (userPausedRef.current) {
           if (!running) {
             userPausedRef.current = false;
             setSearching(false);
           }
-          return false;
+          return running || evaluating;
         }
         setSearching(running);
-        return running;
+        return running || evaluating;
       }
     } catch {
       // Ignorar fallos puntuales
@@ -398,18 +402,29 @@ export function ApplicationsView() {
       });
 
       const now = Date.now();
-      // Limpiar registros descartados con más de 30 segundos
+      // Limpiar registros descartados / evaluando con más de 30 segundos
       recentlyDiscardedRef.current.forEach((ts, id) => {
         if (now - ts > 30000) {
           recentlyDiscardedRef.current.delete(id);
         }
       });
+      recentlyEvaluatingRef.current.forEach((ts, id) => {
+        if (now - ts > 30000) {
+          recentlyEvaluatingRef.current.delete(id);
+        }
+      });
 
-      // Escudo anti-polling: conservar el estado "discarded" localmente para evitar
-      // que una respuesta desfasada o en vuelo vuelva a mostrar una oferta ya descartada
+      // Escudo anti-polling: conservar el estado "discarded" o "evaluating" localmente para evitar
+      // que una respuesta desfasada o en vuelo sobrescriba la acción inmediata del usuario
       const mergedItems = (res.items || []).map((item) => {
         if (recentlyDiscardedRef.current.has(item.id)) {
           return { ...item, status: "discarded" };
+        }
+        if (recentlyEvaluatingRef.current.has(item.id) && item.status === "discovered") {
+          return { ...item, status: "evaluating" };
+        }
+        if (item.status !== "discovered" && item.status !== "evaluating") {
+          recentlyEvaluatingRef.current.delete(item.id);
         }
         return item;
       });
@@ -581,6 +596,31 @@ export function ApplicationsView() {
     setRawJobs((prev) =>
       prev.map((j) => (j.id === updatedJob.id ? { ...j, ...updatedJob } : j))
     );
+  };
+
+  const handleEvaluateJob = async (jobId: number) => {
+    const prevJob = rawJobs.find((j) => j.id === jobId);
+    const prevStatus = prevJob?.status || "discovered";
+
+    // Mutación optimista inmediata: desaparece el botón "Analizar" y pasa a "Analizando..."
+    recentlyEvaluatingRef.current.set(jobId, Date.now());
+    setEvaluatingAny(true);
+    setRawJobs((prev) =>
+      prev.map((j) => (j.id === jobId ? { ...j, status: "evaluating" } : j))
+    );
+
+    try {
+      await api.evaluateJob(jobId);
+      toast.info("Analizando oferta con IA...", {
+        description: prevJob?.title ? `"${prevJob.title.slice(0, 40)}"` : undefined,
+      });
+    } catch (err: any) {
+      recentlyEvaluatingRef.current.delete(jobId);
+      setRawJobs((prev) =>
+        prev.map((j) => (j.id === jobId ? { ...j, status: prevStatus } : j))
+      );
+      toast.error(`No se pudo analizar la oferta: ${err.message || err}`);
+    }
   };
 
   const handleDeleteJob = async (jobId: number) => {
@@ -850,6 +890,7 @@ export function ApplicationsView() {
                     onUpdateStatus={handleUpdateStatus}
                     onUpdateJob={handleJobUpdated}
                     onDeleteJob={handleDeleteJob}
+                    onEvaluateJob={handleEvaluateJob}
                   />
                 ))}
               </div>

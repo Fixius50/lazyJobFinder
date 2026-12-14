@@ -93,8 +93,8 @@ class CoverLetterGenerator:
                 format_json=False,
                 temperature=0.1,
                 timeout=300,
-                num_predict=220,
-                num_ctx=2048,
+                num_predict=1000,
+                num_ctx=4096,
             )
             cleaned_body = self._clean_body_placeholders(body_text.strip().strip('"'), nombre, empresa, puesto, titulo_candidato)
             is_valid, violations = self.verifier.validate_concrete_assertions(cleaned_body, target_company=empresa)

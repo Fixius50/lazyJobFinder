@@ -79,24 +79,24 @@ export function JobCard({ job, onOpenDetail, onUpdateStatus, onUpdateJob, onDele
 
     setIsGenerating(true);
     toast.promise(api.generateJobDocuments(job.id), {
-      loading: `Generando CV y carta con IA para "${job.title.slice(0, 32)}..."`,
+      loading: `Generando carta de presentación con IA para "${job.title.slice(0, 32)}..."`,
       success: (res) => {
-        setHasCv(true);
+        setHasCv(!!res.has_cv);
         setHasLetter(true);
         if (onUpdateJob) {
           onUpdateJob({
             ...job,
-            has_cv: true,
+            has_cv: !!res.has_cv,
             has_letter: true,
             status: "evaluated",
           });
         }
         setIsGenerating(false);
-        return "CV adaptado y carta listos para descargar.";
+        return "Carta de presentación lista para descargar.";
       },
       error: (err) => {
         setIsGenerating(false);
-        return `Error generando documentos: ${err.message || err}`;
+        return `Error generando carta: ${err.message || err}`;
       },
     });
   };
@@ -220,27 +220,27 @@ export function JobCard({ job, onOpenDetail, onUpdateStatus, onUpdateJob, onDele
               </span>
             )}
 
-            {/* Botón de Generar CV y Carta bajo demanda (solo icono) */}
+            {/* Botón de Generar Carta de Presentación bajo demanda (solo icono) */}
             {(isEvaluated || isGenerating) && (
               <Button
                 size="sm"
-                variant={hasCv && hasLetter ? "ghost" : "outline"}
+                variant={hasLetter ? "ghost" : "outline"}
                 disabled={isGenerating}
                 onClick={handleGenerateDocs}
                 title={
-                  hasCv && hasLetter
-                    ? "Regenerar CV y carta adaptados con IA"
-                    : "Generar CV y carta adaptados a esta oferta en particular"
+                  hasLetter
+                    ? "Regenerar carta de presentación con IA"
+                    : "Generar carta de presentación para esta oferta"
                 }
                 className={`h-7 w-7 p-0 flex items-center justify-center shrink-0 transition-all ${
-                  hasCv && hasLetter
+                  hasLetter
                     ? "text-muted-foreground hover:text-primary hover:bg-primary/10"
                     : "bg-primary/10 text-primary border-primary/30 hover:bg-primary/20 hover:border-primary/50 shadow-xs"
                 }`}
               >
                 {isGenerating ? (
                   <RefreshCw className="h-3.5 w-3.5 animate-spin text-primary" />
-                ) : hasCv && hasLetter ? (
+                ) : hasLetter ? (
                   <Sparkles className="h-3.5 w-3.5 text-amber-400" />
                 ) : (
                   <Sparkles className="h-3.5 w-3.5 text-primary animate-pulse" />

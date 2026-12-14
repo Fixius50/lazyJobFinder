@@ -82,6 +82,37 @@ class PDFRenderer:
             "folder": job_folder,
         }
 
+    def render_letter(
+        self,
+        job: Dict[str, Any],
+        letter_md: str,
+    ) -> Dict[str, str]:
+        """Renderiza únicamente la carta de presentación en Markdown y PDF."""
+        job_id = job.get("id", 0)
+        company_clean = clean_filename(job.get("company", "empresa"))
+        folder_name = f"{job_id}_{company_clean}"
+        job_folder = os.path.join(self.output_dir, folder_name)
+        os.makedirs(job_folder, exist_ok=True)
+
+        letter_pdf_path = os.path.join(job_folder, f"Carta_{company_clean}.pdf")
+        letter_md_path = os.path.join(job_folder, f"Carta_{company_clean}.md")
+
+        with open(letter_md_path, "w", encoding="utf-8") as f:
+            f.write(letter_md)
+
+        self._compile_markdown_to_pdf(
+            letter_md, letter_pdf_path, title=f"Carta de Presentación - {job.get('company')}"
+        )
+
+        logger.info("Carta de presentación guardada en %s", letter_pdf_path)
+        return {
+            "cv_pdf_path": "",
+            "cv_md_path": "",
+            "letter_pdf_path": letter_pdf_path,
+            "letter_md_path": letter_md_path,
+            "folder": job_folder,
+        }
+
     def _compile_markdown_to_pdf(self, md_content: str, output_pdf_path: str, title: str = "") -> None:
         """Parsea el contenido y aplica la plantilla tipográfica rígida de ReportLab."""
         try:

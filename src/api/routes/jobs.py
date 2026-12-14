@@ -306,42 +306,38 @@ async def generate_job_documents_endpoint(job_id: int) -> Dict[str, Any]:
 
     db.update_job_status(job_id, "generating_docs")
     ollama = OllamaClient()
-    tailorer = CVTailorer(profile=profile, ollama_client=ollama)
     letter_gen = CoverLetterGenerator(profile=profile, ollama_client=ollama)
     renderer = PDFRenderer()
 
     try:
-        cv_md, diff_audit = await asyncio.to_thread(tailorer.tailor, detail, eval_dict)
         letter_md = await asyncio.to_thread(letter_gen.generate, detail, eval_dict)
 
         doc_paths = await asyncio.to_thread(
-            renderer.render_cv_and_letter,
+            renderer.render_letter,
             job=detail,
-            cv_md=cv_md,
-            diff_audit=diff_audit,
             letter_md=letter_md,
         )
 
         db.save_documents({
             "job_id": job_id,
-            "cv_pdf_path": doc_paths["cv_pdf_path"],
-            "cv_md_path": doc_paths["cv_md_path"],
+            "cv_pdf_path": "",
+            "cv_md_path": "",
             "letter_pdf_path": doc_paths["letter_pdf_path"],
             "letter_md_path": doc_paths["letter_md_path"],
-            "diff_summary": yaml.dump(diff_audit, allow_unicode=True),
+            "diff_summary": "",
         })
 
         db.update_job_status(job_id, "evaluated")
-        db.log_event("INFO", "jobs", f"Documentos generados bajo demanda con éxito para oferta ID {job_id}")
+        db.log_event("INFO", "jobs", f"Carta de presentación generada bajo demanda con éxito para oferta ID {job_id}")
 
         return {
             "success": True,
             "job_id": job_id,
-            "has_cv": True,
+            "has_cv": False,
             "has_letter": True,
-            "cv_pdf_url": f"/api/jobs/{job_id}/document/cv_pdf",
+            "cv_pdf_url": "",
             "letter_pdf_url": f"/api/jobs/{job_id}/document/letter_pdf",
-            "message": "CV y carta de presentación generados correctamente.",
+            "message": "Carta de presentación generada correctamente.",
         }
     except Exception as e:
         db.update_job_status(job_id, "evaluated")

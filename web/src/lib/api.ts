@@ -332,6 +332,7 @@ export const api = {
     jooble_api_key?: string;
     enable_infojobs?: boolean;
     enable_tecnoempleo?: boolean;
+    enable_eures?: boolean;
   }) =>
     request<{ success: boolean; message: string }>("/settings/channels", {
       method: "PUT",

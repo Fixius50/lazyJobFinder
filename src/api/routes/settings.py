@@ -63,6 +63,7 @@ class NotificationChannelsUpdate(BaseModel):
     infojobs_client_secret: Optional[str] = Field(None, description="Client Secret de la API oficial de InfoJobs")
     enable_infojobs: Optional[bool] = Field(None, description="Activar o desactivar InfoJobs como método secundario")
     enable_tecnoempleo: Optional[bool] = Field(None, description="Activar o desactivar Tecnoempleo como método secundario")
+    enable_eures: Optional[bool] = Field(None, description="Activar o desactivar EURES / Europass como método secundario")
     jooble_api_key: Optional[str] = Field(None, description="API Key para el metabuscador Jooble")
 
 
@@ -121,7 +122,7 @@ def get_settings() -> Dict[str, Any]:
 
     # Consultar columnas booleanas de activación desde la base de datos
     db = get_db()
-    prov_settings = {"enable_infojobs": False, "enable_tecnoempleo": False}
+    prov_settings = {"enable_infojobs": False, "enable_tecnoempleo": False, "enable_eures": False}
     if db and hasattr(db, "get_provider_settings"):
         try:
             prov_settings = db.get_provider_settings()
@@ -137,6 +138,10 @@ def get_settings() -> Dict[str, Any]:
     if "tecnoempleo_rss" not in fuentes_sanitized:
         fuentes_sanitized["tecnoempleo_rss"] = {}
     fuentes_sanitized["tecnoempleo_rss"]["habilitado"] = prov_settings.get("enable_tecnoempleo", False)
+
+    if "eures" not in fuentes_sanitized:
+        fuentes_sanitized["eures"] = {}
+    fuentes_sanitized["eures"]["habilitado"] = prov_settings.get("enable_eures", False)
 
     if "jooble" in fuentes_sanitized:
         fuentes_sanitized["jooble"].pop("api_key", None)
@@ -300,11 +305,12 @@ def update_notification_channels(req: NotificationChannelsUpdate) -> Dict[str, A
 
     # Actualizar columnas de activación en base de datos y configuración
     db = get_db()
-    if req.enable_infojobs is not None or req.enable_tecnoempleo is not None:
+    if req.enable_infojobs is not None or req.enable_tecnoempleo is not None or req.enable_eures is not None:
         if db and hasattr(db, "update_provider_settings"):
             db.update_provider_settings(
                 enable_infojobs=req.enable_infojobs,
                 enable_tecnoempleo=req.enable_tecnoempleo,
+                enable_eures=req.enable_eures,
             )
         if "fuentes" not in data:
             data["fuentes"] = {}
@@ -317,6 +323,11 @@ def update_notification_channels(req: NotificationChannelsUpdate) -> Dict[str, A
             data["fuentes"]["tecnoempleo_rss"] = {}
         if req.enable_tecnoempleo is not None:
             data["fuentes"]["tecnoempleo_rss"]["habilitado"] = bool(req.enable_tecnoempleo)
+
+        if "eures" not in data["fuentes"]:
+            data["fuentes"]["eures"] = {}
+        if req.enable_eures is not None:
+            data["fuentes"]["eures"]["habilitado"] = bool(req.enable_eures)
 
     _save_settings(data)
 

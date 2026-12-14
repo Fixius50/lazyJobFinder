@@ -100,10 +100,16 @@ class ConnectorManager:
             self.connectors.append(ManfredConnector(enabled=True))
             self.source_health["manfred"] = {"status": "ready", "offers": 0, "error": None}
 
-        # 7. EURES / Europass (Portal Europeo de Movilidad Laboral)
-        if sources_cfg.get("eures", {}).get("habilitado", True):
+        # 7. EURES / Europass (Portal Europeo de Movilidad Laboral - opcional, activable en BD)
+        enable_eures = prov_settings.get(
+            "enable_eures",
+            sources_cfg.get("eures", {}).get("habilitado", False),
+        )
+        if enable_eures:
             self.connectors.append(EuresConnector(enabled=True))
             self.source_health["eures"] = {"status": "ready", "offers": 0, "error": None}
+        else:
+            self.source_health["eures"] = {"status": "disabled", "offers": 0, "error": None}
 
         # 8. Job Today España
         if sources_cfg.get("jobtoday", {}).get("habilitado", True):

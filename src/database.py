@@ -490,6 +490,7 @@ class Database:
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     enable_infojobs INTEGER NOT NULL DEFAULT 0,
                     enable_tecnoempleo INTEGER NOT NULL DEFAULT 0,
+                    enable_eures INTEGER NOT NULL DEFAULT 0,
                     updated_at TEXT DEFAULT (datetime('now', 'localtime'))
                 );
                 """
@@ -522,13 +523,14 @@ class Database:
                 for col, col_def in [
                     ("enable_infojobs", "INTEGER NOT NULL DEFAULT 0"),
                     ("enable_tecnoempleo", "INTEGER NOT NULL DEFAULT 0"),
+                    ("enable_eures", "INTEGER NOT NULL DEFAULT 0"),
                 ]:
                     if col not in existing_ps_cols:
                         conn.execute(f"ALTER TABLE provider_settings ADD COLUMN {col} {col_def};")
 
-                row_ps = conn.execute("SELECT enable_infojobs, enable_tecnoempleo FROM provider_settings WHERE id = 1;").fetchone()
+                row_ps = conn.execute("SELECT enable_infojobs, enable_tecnoempleo, enable_eures FROM provider_settings WHERE id = 1;").fetchone()
                 if not row_ps:
-                    conn.execute("INSERT OR IGNORE INTO provider_settings (id, enable_infojobs, enable_tecnoempleo) VALUES (1, 0, 0);")
+                    conn.execute("INSERT OR IGNORE INTO provider_settings (id, enable_infojobs, enable_tecnoempleo, enable_eures) VALUES (1, 0, 0, 0);")
             except Exception as e:
                 logger.debug("Comprobación de columnas en esquema completada: %s", e)
 
@@ -615,50 +617,55 @@ class Database:
     # CONFIGURACIÓN DE PROVEEDORES SECUNDARIOS (COLUMNAS BOOLEANAS)
     # =========================================================================
     def get_provider_settings(self) -> Dict[str, bool]:
-        """Recupera las columnas booleanas de activación para InfoJobs y Tecnoempleo."""
+        """Recupera las columnas booleanas de activación para InfoJobs, Tecnoempleo y EURES."""
         with self._get_connection() as conn:
             try:
                 cursor = conn.execute(
-                    "SELECT enable_infojobs, enable_tecnoempleo FROM provider_settings WHERE id = 1"
+                    "SELECT enable_infojobs, enable_tecnoempleo, enable_eures FROM provider_settings WHERE id = 1"
                 )
                 row = cursor.fetchone()
                 if row:
                     return {
                         "enable_infojobs": bool(row["enable_infojobs"]),
                         "enable_tecnoempleo": bool(row["enable_tecnoempleo"]),
+                        "enable_eures": bool(row["enable_eures"]),
                     }
             except Exception as e:
                 logger.debug("Error consultando provider_settings: %s", e)
-        return {"enable_infojobs": False, "enable_tecnoempleo": False}
+        return {"enable_infojobs": False, "enable_tecnoempleo": False, "enable_eures": False}
 
     def update_provider_settings(
         self,
         enable_infojobs: Optional[bool] = None,
         enable_tecnoempleo: Optional[bool] = None,
+        enable_eures: Optional[bool] = None,
     ) -> Dict[str, bool]:
-        """Actualiza las 2 columnas booleanas de activación para los proveedores secundarios."""
+        """Actualiza las columnas booleanas de activación para los proveedores secundarios."""
         current = self.get_provider_settings()
         new_infojobs = current["enable_infojobs"] if enable_infojobs is None else bool(enable_infojobs)
         new_tecno = current["enable_tecnoempleo"] if enable_tecnoempleo is None else bool(enable_tecnoempleo)
+        new_eures = current["enable_eures"] if enable_eures is None else bool(enable_eures)
 
         with self._get_connection() as conn:
             conn.execute(
                 """
-                INSERT INTO provider_settings (id, enable_infojobs, enable_tecnoempleo, updated_at)
-                VALUES (1, ?, ?, datetime('now', 'localtime'))
+                INSERT INTO provider_settings (id, enable_infojobs, enable_tecnoempleo, enable_eures, updated_at)
+                VALUES (1, ?, ?, ?, datetime('now', 'localtime'))
                 ON CONFLICT(id) DO UPDATE SET
                     enable_infojobs = excluded.enable_infojobs,
                     enable_tecnoempleo = excluded.enable_tecnoempleo,
+                    enable_eures = excluded.enable_eures,
                     updated_at = excluded.updated_at
                 """,
-                (1 if new_infojobs else 0, 1 if new_tecno else 0),
+                (1 if new_infojobs else 0, 1 if new_tecno else 0, 1 if new_eures else 0),
             )
         logger.info(
-            "Columnas de activación de proveedores actualizadas en BD: InfoJobs=%s, Tecnoempleo=%s",
+            "Columnas de activación de proveedores actualizadas en BD: InfoJobs=%s, Tecnoempleo=%s, EURES=%s",
             new_infojobs,
             new_tecno,
+            new_eures,
         )
-        return {"enable_infojobs": new_infojobs, "enable_tecnoempleo": new_tecno}
+        return {"enable_infojobs": new_infojobs, "enable_tecnoempleo": new_tecno, "enable_eures": new_eures}
 
     # =========================================================================
     # CACHÉ DE EXTRACCIÓN Y PERFIL DE CV

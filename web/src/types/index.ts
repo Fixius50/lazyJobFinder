@@ -243,6 +243,7 @@ export interface SettingsResponse {
   provider_settings?: {
     enable_infojobs: boolean;
     enable_tecnoempleo: boolean;
+    enable_eures?: boolean;
   };
   secrets_status: {
     telegram_configured: boolean;

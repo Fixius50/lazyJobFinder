@@ -46,9 +46,10 @@ export function NotificationChannelsDialog({
   const [showAdvancedTelegram, setShowAdvancedTelegram] = useState<boolean>(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
 
-  // Estados de Proveedores Secundarios (InfoJobs y Tecnoempleo)
+  // Estados de Proveedores Secundarios (InfoJobs, Tecnoempleo y EURES / Europass)
   const [enableInfojobs, setEnableInfojobs] = useState<boolean>(false);
   const [enableTecnoempleo, setEnableTecnoempleo] = useState<boolean>(false);
+  const [enableEures, setEnableEures] = useState<boolean>(false);
   const [infojobsClientId, setInfojobsClientId] = useState<string>("");
   const [infojobsClientSecret, setInfojobsClientSecret] = useState<string>("");
 
@@ -78,6 +79,11 @@ export function NotificationChannelsDialog({
       setEnableTecnoempleo(
         res.provider_settings?.enable_tecnoempleo ??
           res.fuentes?.tecnoempleo_rss?.habilitado ??
+          false
+      );
+      setEnableEures(
+        res.provider_settings?.enable_eures ??
+          res.fuentes?.eures?.habilitado ??
           false
       );
       setInfojobsClientId(res.secrets_status?.infojobs_client_id || "");
@@ -161,6 +167,7 @@ export function NotificationChannelsDialog({
         jooble_api_key: joobleApiKey.trim() || undefined,
         enable_infojobs: enableInfojobs,
         enable_tecnoempleo: enableTecnoempleo,
+        enable_eures: enableEures,
       });
       toast.success("Preferencias y credenciales guardadas con éxito.");
       setSaveStatus("Preferencias y claves guardadas correctamente");
@@ -578,6 +585,41 @@ export function NotificationChannelsDialog({
               ) : (
                 <div className="text-3xs text-muted-foreground/80 italic pt-0.5">
                   ⚪ Desactivado: Recomendado para mantener búsquedas generalistas o no tecnológicas.
+                </div>
+              )}
+            </div>
+
+            {/* Sub-item C: EURES / Europass */}
+            <div className="p-3 rounded-lg border bg-background/50 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-sky-400" />
+                  <span className="font-semibold text-xs text-foreground">EURES / Europass</span>
+                  <Badge
+                    variant={enableEures ? "success" : "secondary"}
+                    className="text-3xs py-0"
+                  >
+                    {enableEures ? "Activo (Europa)" : "Desactivado"}
+                  </Badge>
+                </div>
+                <Switch
+                  checked={enableEures}
+                  onCheckedChange={setEnableEures}
+                  id="switch-modal-eures"
+                />
+              </div>
+
+              <p className="text-2xs text-muted-foreground">
+                Red europea oficial de movilidad laboral EURES y Europass (abierto, sin claves).
+              </p>
+
+              {enableEures ? (
+                <div className="text-3xs text-emerald-400/90 pt-0.5">
+                  🟢 Activo: Se incluirán vacantes oficiales de EURES / Europass.
+                </div>
+              ) : (
+                <div className="text-3xs text-muted-foreground/80 italic pt-0.5">
+                  ⚪ Desactivado: La búsqueda omitirá EURES / Europass.
                 </div>
               )}
             </div>

@@ -20,7 +20,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { JobListItem } from "@/types";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, resolveExternalJobUrl } from "@/lib/utils";
 import { APPLICATION_STATUSES, PORTAL_SOURCES, ApplicationStatusKey } from "@/lib/constants";
 import { api } from "@/lib/api";
 
@@ -133,7 +133,7 @@ export function JobCard({ job, onOpenDetail, onUpdateStatus, onUpdateJob, onDele
           {/* Título de la oferta con límite de 2 líneas */}
           <h3 className="text-xs sm:text-sm font-semibold text-foreground group-hover:text-primary transition-colors leading-snug">
             <a
-              href={job.canonical_url}
+              href={resolveExternalJobUrl(job.canonical_url, job.source)}
               target="_blank"
               rel="noopener noreferrer"
               className="hover:underline flex items-start gap-1"

@@ -39,6 +39,41 @@ from .storage import DB_PATH as DEFAULT_DB_PATH
 logger = logging.getLogger("lazyJobFinder.database")
 
 
+_SOURCE_BASE_DOMAINS: Dict[str, str] = {
+    "jobtoday": "https://jobtoday.com",
+    "tecnoempleo": "https://www.tecnoempleo.com",
+    "tecnoempleo_rss": "https://www.tecnoempleo.com",
+    "infojobs": "https://www.infojobs.net",
+    "infojobs_api": "https://www.infojobs.net",
+    "randstad": "https://www.randstad.es",
+    "manfred": "https://www.getmanfred.com",
+    "eures": "https://eures.europa.eu",
+    "linkedin": "https://www.linkedin.com",
+    "indeed": "https://es.indeed.com",
+    "glassdoor": "https://www.glassdoor.com",
+}
+
+
+def normalize_source_url(raw_url: str, source: str = "") -> str:
+    """Convierte rutas relativas o sin protocolo en URLs absolutas https:// según el portal."""
+    if not raw_url:
+        return ""
+    url = raw_url.strip()
+    if url.startswith(("http://", "https://")):
+        return url
+    if url.startswith("//"):
+        return f"https:{url}"
+    src_key = (source or "").strip().lower()
+    base = _SOURCE_BASE_DOMAINS.get(src_key, "")
+    if not base and url.startswith("/es/trabajo/"):
+        base = "https://jobtoday.com"
+    if url.startswith("/"):
+        return f"{base}{url}" if base else url
+    if "." in url.split("/")[0]:
+        return f"https://{url}"
+    return f"{base}/{url}" if base else url
+
+
 def canonicalize_url(raw_url: str) -> str:
     """Elimina parámetros de rastreo y normaliza la URL para deduplicación exacta."""
     if not raw_url:
@@ -548,6 +583,12 @@ class Database:
         except Exception as e:
             logger.debug("Backfill inicial de metadatos completado o ignorado: %s", e)
 
+        # Autorreparación de URLs relativas heredadas (ej. Job Today '/es/trabajo/...')
+        try:
+            self.repair_relative_urls()
+        except Exception as e:
+            logger.debug("Reparación de URLs relativas completada o ignorada: %s", e)
+
     # =========================================================================
     # ESTADO PERSISTENTE (APP STATE)
     # =========================================================================
@@ -870,6 +911,7 @@ class Database:
         location = job_data.get("location", "España")
         description = job_data.get("description", "")
         source = job_data.get("source", "unknown")
+        raw_url = normalize_source_url(raw_url, source)
 
         url_hash = compute_url_hash(raw_url, title, company)
         content_fingerprint = compute_content_fingerprint(title, company, location)
@@ -1124,6 +1166,48 @@ class Database:
             if updated_count > 0:
                 logger.info("Backfill completado: actualizados metadatos de %d vacantes en SQLite.", updated_count)
             return updated_count
+
+    def repair_relative_urls(self) -> int:
+        """Convierte en absolutas las canonical_url relativas almacenadas en SQLite."""
+        repaired = 0
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, source, title, company, canonical_url
+                FROM jobs
+                WHERE canonical_url NOT LIKE 'http://%'
+                  AND canonical_url NOT LIKE 'https://%'
+                """
+            ).fetchall()
+            for r in rows:
+                fixed_url = canonicalize_url(
+                    normalize_source_url(r["canonical_url"] or "", r["source"] or "")
+                )
+                if not fixed_url.startswith(("http://", "https://")):
+                    continue
+                new_hash = compute_url_hash(fixed_url, r["title"] or "", r["company"] or "")
+                try:
+                    conn.execute(
+                        """
+                        UPDATE jobs
+                        SET canonical_url = ?, url_hash = ?, updated_at = datetime('now', 'localtime')
+                        WHERE id = ?
+                        """,
+                        (fixed_url, new_hash, r["id"]),
+                    )
+                except sqlite3.IntegrityError:
+                    conn.execute(
+                        """
+                        UPDATE jobs
+                        SET canonical_url = ?, updated_at = datetime('now', 'localtime')
+                        WHERE id = ?
+                        """,
+                        (fixed_url, r["id"]),
+                    )
+                repaired += 1
+        if repaired > 0:
+            logger.info("Autorreparación de enlaces completada: %d URLs relativas convertidas a absolutas.", repaired)
+        return repaired
 
     def update_job_channel_status(
         self,

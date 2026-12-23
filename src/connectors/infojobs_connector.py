@@ -87,6 +87,10 @@ class InfoJobsConnector(BaseConnector):
 
                 for item in raw_offers:
                     link = item.get("link", "").strip()
+                    if link.startswith("//"):
+                        link = f"https:{link}"
+                    elif link.startswith("/"):
+                        link = f"https://www.infojobs.net{link}"
                     if not link or link in seen_urls:
                         continue
 

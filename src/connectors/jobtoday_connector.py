@@ -79,6 +79,12 @@ class JobTodayConnector(BaseConnector):
 
                         key = str(payload.get("key") or "").strip()
                         job_url = str(payload.get("canonicalUrl") or "").strip()
+                        if job_url.startswith("//"):
+                            job_url = f"https:{job_url}"
+                        elif job_url.startswith("/"):
+                            job_url = f"https://jobtoday.com{job_url}"
+                        elif job_url and not job_url.startswith(("http://", "https://")):
+                            job_url = f"https://jobtoday.com/{job_url.lstrip('/')}"
                         if not job_url and key:
                             job_url = f"https://jobtoday.com/es/trabajo/{key}"
                         if not job_url or job_url in seen_urls:

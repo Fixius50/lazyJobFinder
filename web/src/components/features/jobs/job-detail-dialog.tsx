@@ -16,6 +16,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { JobDetail } from "@/types";
 import { api } from "@/lib/api";
+import { resolveExternalJobUrl } from "@/lib/utils";
 import { JobScoreBadge, JobStatusBadge, JobModalityBadge } from "./job-badges";
 
 interface JobDetailDialogProps {
@@ -56,7 +57,7 @@ export function JobDetailDialog({
       title={
         jobDetail ? (
           <a
-            href={jobDetail.canonical_url}
+            href={resolveExternalJobUrl(jobDetail.canonical_url, jobDetail.source)}
             target="_blank"
             rel="noopener noreferrer"
             className="hover:underline hover:text-primary transition-colors inline-flex items-center gap-1.5 group"
